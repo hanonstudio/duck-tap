@@ -17,6 +17,7 @@ interface TitleScreenProps {
   highestClearedStage: number;
   greenStarsCollected: number;
   muted: boolean;
+  artReady: boolean;
   onSelectStage: (stage: number) => void;
   onToggleMute: () => void;
   onStartGame: () => void;
@@ -30,6 +31,7 @@ export function TitleScreen({
   highestClearedStage,
   greenStarsCollected,
   muted,
+  artReady,
   onSelectStage,
   onToggleMute,
   onStartGame,
@@ -165,11 +167,24 @@ export function TitleScreen({
         <div className="flex w-full max-w-[300px] flex-col gap-2.5">
           <button
             type="button"
+            disabled={!artReady}
+            aria-busy={!artReady}
             data-start="true"
+            data-testid="start-game-btn"
             onClick={onStartGame}
-            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#F4C430] px-4 font-display text-lg font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:brightness-105 active:translate-y-[1px] whitespace-nowrap"
+            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#F4C430] px-4 font-display text-lg font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:brightness-105 active:translate-y-[1px] disabled:cursor-wait disabled:opacity-75 whitespace-nowrap"
           >
-            Start
+            {artReady ? (
+              'Start'
+            ) : (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-[#1A1A1A] border-t-transparent"
+                />
+                <span>Loading art...</span>
+              </>
+            )}
           </button>
 
           <div className="flex items-center gap-2.5">

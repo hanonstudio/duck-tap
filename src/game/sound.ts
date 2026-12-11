@@ -1,8 +1,38 @@
 import type { PowerUpId } from './types';
 
-class SoundEngine {
-  private ctx: AudioContext | null = null;
+function createSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return null;
+    return new AudioCtx();
+  } catch {
+    return null;
+  }
+}
+
+let sharedAudioCtx: AudioContext | null = createSharedAudioContext();
+
+export function getSharedAudioContext(): AudioContext | null {
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = createSharedAudioContext();
+  }
+  return sharedAudioCtx;
+}
+
+export class SoundEngine {
   private muted = false;
+  private silentUnlocked = false;
+  private customCtxFactory: (() => AudioContext | null) | null = null;
+
+  public setContextForTesting(ctx: AudioContext | null): void {
+    sharedAudioCtx = ctx;
+    this.silentUnlocked = false;
+    this.customCtxFactory = ctx ? () => ctx : null;
+  }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
@@ -12,23 +42,55 @@ class SoundEngine {
     return this.muted;
   }
 
+  private resolveAudioContext(): AudioContext | null {
+    if (this.customCtxFactory) {
+      return this.customCtxFactory();
+    }
+    return getSharedAudioContext();
+  }
+
+  public unlock(): void {
+    const ctx = this.resolveAudioContext();
+    if (!ctx) return;
+
+    try {
+      const state = ctx.state as string;
+      const needsResume = state === 'suspended' || state === 'interrupted';
+      if (needsResume) {
+        void ctx.resume().catch(() => {});
+      }
+
+      if (!this.silentUnlocked || needsResume) {
+        const frameCount = Math.max(
+          1,
+          Math.round((ctx.sampleRate || 44100) * 0.001)
+        );
+        const buffer = ctx.createBuffer(1, frameCount, ctx.sampleRate || 44100);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+        if (!needsResume) {
+          this.silentUnlocked = true;
+        }
+      }
+    } catch {
+      // Ignore audio unlock errors in restricted environments
+    }
+  }
+
   private getContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') {
+    if (this.muted || (typeof window === 'undefined' && !this.customCtxFactory)) {
       return null;
     }
     try {
-      if (!this.ctx) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext;
-        if (!AudioCtx) return null;
-        this.ctx = new AudioCtx();
+      const ctx = this.resolveAudioContext();
+      if (!ctx) return null;
+      const state = ctx.state as string;
+      if (state === 'suspended' || state === 'interrupted') {
+        void ctx.resume().catch(() => {});
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
-      return this.ctx;
+      return ctx;
     } catch {
       return null;
     }
@@ -383,3 +445,31 @@ class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
+
+let globalUnlockInstalled = false;
+
+export function installGlobalAudioUnlock(): () => void {
+  if (typeof window === 'undefined' || globalUnlockInstalled) {
+    return () => {};
+  }
+  globalUnlockInstalled = true;
+  const handleUserGesture = () => {
+    soundEngine.unlock();
+  };
+  window.addEventListener('touchstart', handleUserGesture, {
+    passive: true,
+    capture: true,
+  });
+  window.addEventListener('click', handleUserGesture, {
+    passive: true,
+    capture: true,
+  });
+  return () => {
+    window.removeEventListener('touchstart', handleUserGesture, true);
+    window.removeEventListener('click', handleUserGesture, true);
+    globalUnlockInstalled = false;
+  };
+}
+
+installGlobalAudioUnlock();
+

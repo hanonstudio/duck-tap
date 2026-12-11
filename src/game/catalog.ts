@@ -3,23 +3,26 @@ import type { RegularColorId, TileCatalogItem, TileKind } from './types';
 export const REGULAR_COLOR_IDS: RegularColorId[] = ['green', 'blue', 'purple'];
 
 export const MASCOT_ASSETS = {
-  startDuck: './duck.png',
-  winDuck: './win.png',
-  loseDuck: './lose.png',
+  startDuck: './duck_start.png',
+  winDuck: './duck_win.png',
+  loseDuck: './duck_lose.png',
   greenStar: './star_green.png',
   megaGreenDuck: './duck_green.png',
 } as const;
 
 export const MASCOT_FALLBACKS: Record<keyof typeof MASCOT_ASSETS, readonly string[]> = {
   startDuck: [
+    './duck.png',
     './public/assets/aistudio/duck_Small_4d1abbec.jpeg',
     './assets/aistudio/duck_Small_4d1abbec.jpeg',
   ],
   winDuck: [
+    './win.png',
     './public/assets/aistudio/win_20aeee20.png',
     './assets/aistudio/win_20aeee20.png',
   ],
   loseDuck: [
+    './lose.png',
     './public/assets/aistudio/lose_10199d4d.png',
     './assets/aistudio/lose_10199d4d.png',
   ],

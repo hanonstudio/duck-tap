@@ -17,7 +17,8 @@ import {
   resolveRegularTapBlast,
   shuffleGrid,
 } from './game/engine';
-import { soundEngine } from './game/sound';
+import { preloadAllGameArt } from './game/preload';
+import { installGlobalAudioUnlock, soundEngine } from './game/sound';
 import {
   DEFAULT_SESSION_RUN,
   MAX_GREEN_STARS,
@@ -104,6 +105,7 @@ export default function App() {
 
   const [savedStats, setSavedStats] = useState<SavedStats>(initialStats);
   const [bestScoreOpen, setBestScoreOpen] = useState(false);
+  const [artReady, setArtReady] = useState(false);
 
   const [phase, setPhase] = useState<GamePhase>(() =>
     initialParams.autostart ? 'playing' : 'title'
@@ -201,6 +203,20 @@ export default function App() {
   useEffect(() => {
     return () => clearTimers();
   }, [clearTimers]);
+
+  useEffect(() => {
+    const cleanupAudioUnlock = installGlobalAudioUnlock();
+    let mounted = true;
+    void preloadAllGameArt().then(() => {
+      if (mounted) {
+        setArtReady(true);
+      }
+    });
+    return () => {
+      mounted = false;
+      cleanupAudioUnlock();
+    };
+  }, []);
 
   const updateAndPersistStats = useCallback(
     (updater: (prev: SavedStats) => SavedStats) => {
@@ -362,6 +378,8 @@ export default function App() {
   );
 
   const handleStartGame = useCallback(() => {
+    soundEngine.unlock();
+    if (!artReady) return;
     if (stage === 1 && savedStats.highestClearedStage >= TOTAL_STAGES) {
       updateAndPersistStats((prev) => ({
         ...prev,
@@ -370,6 +388,7 @@ export default function App() {
     }
     initStageRun(stage, 0, true);
   }, [
+    artReady,
     initStageRun,
     savedStats.highestClearedStage,
     stage,
@@ -922,7 +941,7 @@ export default function App() {
       }
 
       if (phase === 'title') {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if ((e.key === 'Enter' || e.key === ' ') && artReady) {
           e.preventDefault();
           handleStartGame();
         }
@@ -960,6 +979,7 @@ export default function App() {
               highestClearedStage={savedStats.highestClearedStage}
               greenStarsCollected={savedStats.greenStarsCollected}
               muted={savedStats.muted}
+              artReady={artReady}
               onSelectStage={(s) => handleSelectStage(s)}
               onToggleMute={handleToggleMute}
               onStartGame={handleStartGame}
