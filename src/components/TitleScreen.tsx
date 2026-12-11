@@ -1,27 +1,39 @@
-import { ArrowLeft, Check, Lock, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Lock,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { MASCOT_ASSETS } from '../game/catalog';
 import { TOTAL_STAGES } from '../game/engine';
+import { MAX_GREEN_STARS } from '../game/storage';
 
 interface TitleScreenProps {
   selectedStage: number;
   unlockedStage: number;
   highestClearedStage: number;
+  greenStarsCollected: number;
   muted: boolean;
   onSelectStage: (stage: number) => void;
   onToggleMute: () => void;
   onStartGame: () => void;
   onOpenBestScore: () => void;
+  onResetRun: () => void;
 }
 
 export function TitleScreen({
   selectedStage,
   unlockedStage,
   highestClearedStage,
+  greenStarsCollected,
   muted,
   onSelectStage,
   onToggleMute,
   onStartGame,
   onOpenBestScore,
+  onResetRun,
 }: TitleScreenProps) {
   const handleCycleBackStage = () => {
     const next = selectedStage > 1 ? selectedStage - 1 : unlockedStage;
@@ -79,10 +91,10 @@ export function TitleScreen({
         </button>
       </div>
 
-      {/* Main cream card with centered Start Duck coin, 10-stage progress selector, and Start / Best score */}
-      <div className="flex flex-1 flex-col items-center justify-between rounded-3xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-5 py-5 shadow-[0_4px_0_#1A1A1A]">
-        <div className="flex flex-1 items-center justify-center py-2">
-          <div className="relative h-40 w-40 overflow-hidden rounded-full bg-white shadow-[0_10px_24px_rgba(26,26,26,0.16)] sm:h-48 sm:w-48">
+      {/* Main cream card with centered Start Duck coin, 10-stage progress selector, and Start / Best score / Reset */}
+      <div className="flex flex-1 flex-col items-center justify-between rounded-3xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-5 py-4 shadow-[0_4px_0_#1A1A1A]">
+        <div className="flex flex-1 items-center justify-center py-1.5">
+          <div className="relative h-36 w-36 overflow-hidden rounded-full bg-white shadow-[0_10px_24px_rgba(26,26,26,0.16)] sm:h-44 sm:w-44">
             <img
               src={MASCOT_ASSETS.startDuck}
               alt="Duck Tap Mascot"
@@ -93,11 +105,12 @@ export function TitleScreen({
         </div>
 
         {/* 10-Stage Unlocked Progress Map */}
-        <div className="mb-4 w-full max-w-[300px]">
+        <div className="mb-3.5 w-full max-w-[300px]">
           <div className="mb-1.5 flex items-center justify-between px-0.5 font-display text-xs font-bold text-[#555555]">
             <span>Stages</span>
-            <span data-testid="unlocked-progress">
-              {unlockedStage} / {TOTAL_STAGES} Unlocked
+            <span data-testid="unlocked-progress" className="tabular-nums">
+              {unlockedStage} / {TOTAL_STAGES} Unlocked · ★ {greenStarsCollected}/
+              {MAX_GREEN_STARS}
             </span>
           </div>
           <div className="grid grid-cols-5 gap-1.5">
@@ -147,23 +160,36 @@ export function TitleScreen({
           </div>
         </div>
 
-        <div className="grid w-full max-w-[300px] grid-cols-2 gap-3">
+        <div className="flex w-full max-w-[300px] flex-col gap-2.5">
           <button
             type="button"
             data-start="true"
             onClick={onStartGame}
-            className="flex min-h-[48px] cursor-pointer items-center justify-center rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-4 font-display text-lg font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:bg-[#FEF3C7] active:translate-y-[1px] whitespace-nowrap"
+            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#F4C430] px-4 font-display text-lg font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:brightness-105 active:translate-y-[1px] whitespace-nowrap"
           >
             Start
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenBestScore}
-            className="flex min-h-[48px] cursor-pointer items-center justify-center rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-3 font-display text-base font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:bg-[#FEF3C7] active:translate-y-[1px] whitespace-nowrap"
-          >
-            Best score
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenBestScore}
+              className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-3 font-display text-base font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:bg-[#FEF3C7] active:translate-y-[1px] whitespace-nowrap"
+            >
+              Best score
+            </button>
+
+            <button
+              type="button"
+              data-testid="reset-run-btn"
+              aria-label="Reset run to Stage 1, 0 stars, and 0 score"
+              onClick={onResetRun}
+              className="flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-3.5 font-display text-sm font-bold text-[#1A1A1A] shadow-[0_3px_0_#1A1A1A] transition-transform hover:bg-[#FEE2E2] active:translate-y-[1px] whitespace-nowrap"
+            >
+              <RotateCcw className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

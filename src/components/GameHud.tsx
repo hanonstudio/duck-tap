@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Flame,
   Lock,
@@ -18,14 +19,13 @@ import type {
   StageGoals,
   StageProgress,
 } from '../game/types';
-import { GreenStarCoinFallback, MegaGreenDuckFallback } from './ShapePip';
+import { MegaGreenDuckFallback } from './ShapePip';
 
 interface GameplayTopHudProps {
   stageConfig: StageConfig;
   score: number;
   movesLeft: number;
   progress: StageProgress;
-  greenStarsCollected: number;
   muted: boolean;
   onBack: () => void;
   onToggleMute: () => void;
@@ -79,103 +79,16 @@ function MiniGoalChip({
   );
 }
 
-function FourStarProgressBar({
-  score,
-  thresholds,
-}: {
-  score: number;
-  thresholds: [number, number, number, number];
-}) {
-  const maxThreshold = thresholds[3];
-  const fillPct = Math.max(0, Math.min(100, (score / maxThreshold) * 100));
-
-  return (
-    <div
-      aria-label={`Score progress ${score} points, ${
-        thresholds.filter((t) => score >= t).length
-      } of 4 stars`}
-      className="relative flex h-10 min-w-[115px] flex-1 items-center rounded-full border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-2.5 shadow-[0_2px_0_#1A1A1A]"
-    >
-      <div className="relative flex w-full items-center justify-between">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[#1A1A1A]/20"
-        >
-          <div
-            className="h-full rounded-full bg-[#22C55E] transition-all duration-300"
-            style={{ width: `${fillPct}%` }}
-          />
-        </div>
-
-        {thresholds.map((threshold, idx) => {
-          const earned = score >= threshold;
-          return (
-            <svg
-              key={idx}
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className={`relative z-10 h-5 w-5 transition-transform duration-200 ${
-                earned ? 'scale-110' : 'scale-100'
-              }`}
-            >
-              <path
-                d="M12 2.5l2.85 5.78 6.38.93-4.61 4.5 1.09 6.35L12 17.06l-5.71 3 1.09-6.35-4.61-4.5 6.38-.93L12 2.5z"
-                fill={earned ? '#22C55E' : '#FFFDF0'}
-                stroke="#1A1A1A"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-            </svg>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function GreenStarCounterBadge({ count }: { count: number }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  return (
-    <div
-      data-testid="hud-green-stars"
-      title={`Green Stars collected: ${count}/${MAX_GREEN_STARS}`}
-      aria-label={`Green Stars: ${count} of ${MAX_GREEN_STARS}`}
-      className={`flex h-10 shrink-0 items-center gap-1 rounded-full border-[2.5px] border-[#1A1A1A] px-2.5 shadow-[0_2px_0_#1A1A1A] ${
-        count >= MAX_GREEN_STARS ? 'bg-[#DCFCE7]' : 'bg-[#FFFDF0]'
-      }`}
-    >
-      <span className="h-5 w-5 shrink-0 overflow-hidden rounded-full">
-        {!imgFailed ? (
-          <img
-            src={MASCOT_ASSETS.greenStar}
-            alt="Green Star"
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="h-full w-full scale-[1.08] rounded-full object-cover"
-          />
-        ) : (
-          <GreenStarCoinFallback />
-        )}
-      </span>
-      <span className="font-display text-xs font-bold text-[#15803D] tabular-nums whitespace-nowrap">
-        {count}/{MAX_GREEN_STARS}
-      </span>
-    </div>
-  );
-}
-
 export function GameplayTopHud({
   stageConfig,
   score,
   movesLeft,
   progress,
-  greenStarsCollected,
   muted,
   onBack,
   onToggleMute,
 }: GameplayTopHudProps) {
-  const { stage, goals, starThresholds } = stageConfig;
+  const { stage, goals } = stageConfig;
   const activeGoalColors = REGULAR_COLOR_IDS.filter((id) => goals[id] > 0);
 
   return (
@@ -242,8 +155,8 @@ export function GameplayTopHud({
         </div>
       </div>
 
-      {/* Utility bar: Back | 4-star bar | Green Star ★ X/4 | Sound toggle */}
-      <div className="flex items-center gap-1.5">
+      {/* Clean utility bar: Back | Centered Score readout | Sound toggle */}
+      <div className="flex items-center gap-2">
         <button
           type="button"
           aria-label="Back to Start Screen"
@@ -253,9 +166,18 @@ export function GameplayTopHud({
           <ArrowLeft className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
         </button>
 
-        <FourStarProgressBar score={score} thresholds={starThresholds} />
-
-        <GreenStarCounterBadge count={greenStarsCollected} />
+        <div
+          data-testid="hud-score"
+          aria-label={`Score ${Math.round(score).toLocaleString()}`}
+          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-4 shadow-[0_2px_0_#1A1A1A]"
+        >
+          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#555555]">
+            Score
+          </span>
+          <span className="font-display text-lg font-bold text-[#1A1A1A] tabular-nums">
+            {Math.round(score).toLocaleString()}
+          </span>
+        </div>
 
         <button
           type="button"
@@ -274,29 +196,31 @@ export function GameplayTopHud({
   );
 }
 
-export function MegaGreenDuckBoosterSlot({
-  stage,
+export function StarToDuckBar({
   greenStarsCollected,
-  megaDuckUsed,
+  pendingStarSlots,
+  poppingStarSlot,
   isLocked,
+  onRegisterStarSlot,
   onTrigger,
 }: {
-  stage: number;
   greenStarsCollected: number;
-  megaDuckUsed: boolean;
+  pendingStarSlots: Set<number>;
+  poppingStarSlot: number | null;
   isLocked: boolean;
+  onRegisterStarSlot?: (index: number, el: HTMLDivElement | null) => void;
   onTrigger: () => void;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const [showLockedTip, setShowLockedTip] = useState(false);
 
-  const isStageEligible = stage >= 6;
   const hasEnoughStars = greenStarsCollected >= MAX_GREEN_STARS;
-  const isReady = isStageEligible && hasEnoughStars && !megaDuckUsed;
+  const isReady = hasEnoughStars;
 
-  const tooltipText = megaDuckUsed
-    ? 'Mega Green Duck used this run'
-    : 'Collect 4 ★ before Stage 6';
+  const isSlotFilled = (slotIdx: number) =>
+    slotIdx < greenStarsCollected && !pendingStarSlots.has(slotIdx);
+
+  const tooltipText = 'Collect 4 ★ to unlock Mega Duck!';
 
   const handleClick = () => {
     if (isLocked) return;
@@ -304,88 +228,148 @@ export function MegaGreenDuckBoosterSlot({
       onTrigger();
       return;
     }
-    if (!megaDuckUsed) {
-      setShowLockedTip(true);
-      window.setTimeout(() => setShowLockedTip(false), 1800);
-    }
+    setShowLockedTip(true);
+    window.setTimeout(() => setShowLockedTip(false), 1800);
   };
 
   return (
-    <div className="group relative flex flex-col items-center">
-      {!isReady && !megaDuckUsed && (
-        <div
-          role="tooltip"
-          className={`pointer-events-none absolute -top-9 left-1/2 z-30 -translate-x-1/2 rounded-full border-[2px] border-[#1A1A1A] bg-[#FFFDF0] px-2.5 py-0.5 font-display text-[11px] font-bold text-[#1A1A1A] shadow-[0_2px_0_#1A1A1A] transition-opacity whitespace-nowrap ${
-            showLockedTip
-              ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-          }`}
-        >
-          {tooltipText}
-        </div>
-      )}
-
-      <button
-        type="button"
-        data-testid="mega-green-duck-btn"
-        data-ready={isReady ? 'true' : 'false'}
-        data-used={megaDuckUsed ? 'true' : 'false'}
-        aria-disabled={!isReady}
-        title={isReady ? 'Mega Green Duck: Clear Entire Board!' : tooltipText}
-        aria-label={
-          isReady
-            ? 'Activate Mega Green Duck Ultimate Booster (free move)'
-            : megaDuckUsed
-              ? 'Mega Green Duck already used this playthrough'
-              : 'Mega Green Duck locked: Collect 4 Green Stars before Stage 6'
-        }
-        onClick={handleClick}
-        className={`relative flex items-center gap-2 rounded-full border-[2.5px] border-[#1A1A1A] px-3 py-1.5 font-display text-xs font-bold transition-transform whitespace-nowrap ${
-          isReady
-            ? 'animate-emerald-aura cursor-pointer bg-[#DCFCE7] text-[#14532D] hover:brightness-105 active:scale-95'
-            : 'cursor-not-allowed bg-[#FFFDF0]/70 text-[#1A1A1A]/55 opacity-75 shadow-[0_2px_0_#1A1A1A]'
-        }`}
+    <div
+      data-testid="star-to-duck-bar"
+      className="relative flex w-full items-center gap-2 rounded-full border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] py-1.5 pl-3.5 pr-1.5 shadow-[0_3px_0_#1A1A1A]"
+    >
+      {/* Left pipeline: ★ — ★ — ★ — ★ → */}
+      <div
+        aria-label={`Green Stars collected: ${greenStarsCollected} of ${MAX_GREEN_STARS}`}
+        className="flex flex-1 items-center"
       >
-        <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border-[2px] border-[#1A1A1A] bg-white">
-          {!imgFailed ? (
-            <img
-              src={MASCOT_ASSETS.megaGreenDuck}
-              alt="Mega Green Duck"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className={`h-full w-full scale-[1.24] rounded-full object-cover ${
-                !isReady ? 'grayscale-[45%]' : ''
+        {[0, 1, 2, 3].map((slotIdx) => {
+          const filled = isSlotFilled(slotIdx);
+          const nextFilled = slotIdx < 3 && isSlotFilled(slotIdx + 1);
+          const isPopping = poppingStarSlot === slotIdx;
+
+          return (
+            <Fragment key={slotIdx}>
+              <div
+                ref={(el) => onRegisterStarSlot?.(slotIdx, el)}
+                data-testid={`bottom-star-slot-${slotIdx}`}
+                data-filled={filled ? 'true' : 'false'}
+                className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center ${
+                  isPopping ? 'animate-star-slot-pop' : ''
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className={`h-6 w-6 transition-transform duration-200 ${
+                    filled ? 'scale-110' : 'scale-100'
+                  }`}
+                >
+                  <path
+                    d="M12 2.5l2.85 5.78 6.38.93-4.61 4.5 1.09 6.35L12 17.06l-5.71 3 1.09-6.35-4.61-4.5 6.38-.93L12 2.5z"
+                    fill={filled ? '#22C55E' : '#FFFDF0'}
+                    stroke="#1A1A1A"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              {slotIdx < 3 && (
+                <div
+                  aria-hidden="true"
+                  className="mx-0.5 h-[3.5px] flex-1 overflow-hidden rounded-full bg-[#1A1A1A]/18"
+                >
+                  <div
+                    className={`h-full rounded-full bg-[#22C55E] transition-all duration-300 ${
+                      nextFilled ? 'w-full' : 'w-0'
+                    }`}
+                  />
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
+
+        {/* Final connector line + arrow directly into Mega Duck token */}
+        <div
+          aria-hidden="true"
+          className="ml-0.5 flex flex-1 items-center gap-0.5 pr-0.5"
+        >
+          <div className="h-[3.5px] flex-1 overflow-hidden rounded-full bg-[#1A1A1A]/18">
+            <div
+              className={`h-full rounded-full bg-[#22C55E] transition-all duration-300 ${
+                isSlotFilled(3) ? 'w-full' : 'w-0'
               }`}
             />
-          ) : (
-            <MegaGreenDuckFallback />
-          )}
-          {!isReady && !megaDuckUsed && (
-            <span className="absolute inset-0 flex items-center justify-center bg-black/25">
-              <Lock className="h-3.5 w-3.5 text-white drop-shadow" aria-hidden="true" />
-            </span>
-          )}
-        </span>
+          </div>
+          <ArrowRight
+            className={`h-4 w-4 shrink-0 stroke-[2.75] transition-colors duration-300 ${
+              isSlotFilled(3) ? 'text-[#16A34A]' : 'text-[#1A1A1A]/45'
+            }`}
+          />
+        </div>
+      </div>
 
-        <div className="flex flex-col items-start leading-tight">
-          <span className="text-[11px] font-bold">Mega Duck</span>
-          <span
-            className={`text-[10px] font-bold ${
-              isReady
-                ? 'text-[#15803D]'
-                : megaDuckUsed
-                  ? 'text-[#555555]'
-                  : 'text-[#666666]'
+      {/* Right side: Circular Mega Duck Ultimate Booster token */}
+      <div className="group relative shrink-0">
+        {!isReady && (
+          <div
+            role="tooltip"
+            className={`pointer-events-none absolute -top-10 right-0 z-30 rounded-full border-[2px] border-[#1A1A1A] bg-[#FFFDF0] px-2.5 py-0.5 font-display text-[11px] font-bold text-[#1A1A1A] shadow-[0_2px_0_#1A1A1A] transition-opacity whitespace-nowrap ${
+              showLockedTip
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
             }`}
           >
-            {isReady
-              ? 'READY! Free'
-              : megaDuckUsed
-                ? 'Used'
-                : `${greenStarsCollected}/${MAX_GREEN_STARS} ★ · Stg 6+`}
+            {tooltipText}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="mega-green-duck-btn"
+          data-ready={isReady ? 'true' : 'false'}
+          data-used="false"
+          aria-disabled={!isReady}
+          title={isReady ? 'Mega Green Duck: Clear Entire Board!' : tooltipText}
+          aria-label={
+            isReady
+              ? 'Activate Mega Green Duck Ultimate Booster (free move)'
+              : 'Mega Green Duck locked: Collect 4 Green Stars to unlock'
+          }
+          onClick={handleClick}
+          className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[2.5px] border-[#1A1A1A] bg-white transition-transform ${
+            isReady
+              ? 'animate-emerald-aura cursor-pointer hover:scale-105 active:scale-95'
+              : 'cursor-not-allowed opacity-75'
+          }`}
+        >
+          <span className="relative h-full w-full overflow-hidden rounded-full">
+            {!imgFailed ? (
+              <img
+                src={MASCOT_ASSETS.megaGreenDuck}
+                alt="Mega Green Duck"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className={`h-full w-full scale-[1.24] rounded-full object-cover ${
+                  !isReady ? 'grayscale-[45%]' : ''
+                }`}
+              />
+            ) : (
+              <MegaGreenDuckFallback />
+            )}
+
+            {!isReady && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                <Lock
+                  className="h-3.5 w-3.5 text-white drop-shadow"
+                  aria-hidden="true"
+                />
+              </span>
+            )}
           </span>
-        </div>
-      </button>
+        </button>
+      </div>
     </div>
   );
 }
@@ -397,7 +381,6 @@ export function DesktopStageSidebar({
   unlockedStage,
   highestClearedStage,
   greenStarsCollected,
-  megaDuckUsed,
   comboMultiplier,
   shufflesLeft,
   goals,
@@ -411,7 +394,6 @@ export function DesktopStageSidebar({
   unlockedStage: number;
   highestClearedStage: number;
   greenStarsCollected: number;
-  megaDuckUsed: boolean;
   comboMultiplier: number;
   shufflesLeft: number;
   goals: StageGoals;
@@ -571,7 +553,7 @@ export function DesktopStageSidebar({
             <Flame className="h-5 w-5 text-[#EA580C]" aria-hidden="true" />
             <span>Adj. Combos</span>
           </div>
-          <span className="text-[#EA580C]">5×5 / 3×3 / All</span>
+          <span className="text-[#EA580C]">5×5 / 3×3</span>
         </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -591,8 +573,8 @@ export function DesktopStageSidebar({
             <span>Mega Duck Quest</span>
           </div>
           <span className="font-bold text-[#15803D]">
-            {megaDuckUsed
-              ? 'Used'
+            {greenStarsCollected >= MAX_GREEN_STARS
+              ? 'READY!'
               : `${greenStarsCollected}/${MAX_GREEN_STARS} ★`}
           </span>
         </div>

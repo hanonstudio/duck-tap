@@ -167,6 +167,35 @@
   animation: emerald-screen-shockwave 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes chevron-bob {
+  0%, 100% {
+    transform: translate(-50%, -85%);
+  }
+  50% {
+    transform: translate(-50%, -62%);
+  }
+}
+
+.animate-chevron-bob {
+  animation: chevron-bob 1.25s ease-in-out infinite;
+}
+
+@keyframes star-slot-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  50% {
+    transform: scale(1.32);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-star-slot-pop {
+  animation: star-slot-pop 340ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tile-nudge,
   .animate-ice-clink,
@@ -175,6 +204,8 @@
   .animate-duck-aura,
   .animate-emerald-aura,
   .animate-emerald-shockwave,
+  .animate-chevron-bob,
+  .animate-star-slot-pop,
   .animate-score-pop {
     animation: none !important;
   }

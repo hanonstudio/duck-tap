@@ -286,6 +286,40 @@ export function createStageIceGrid(
   return ice;
 }
 
+function placeTopGreenStar(
+  grid: Grid,
+  startTileId: number,
+  iceGrid?: IceGrid,
+  mask?: BoardMask
+): number {
+  let nextId = startTileId;
+  const starSpots: CellCoord[] = [
+    { row: 0, col: 3 },
+    { row: 0, col: 2 },
+    { row: 0, col: 4 },
+    { row: 1, col: 3 },
+    { row: 0, col: 1 },
+    { row: 0, col: 5 },
+    { row: 1, col: 2 },
+    { row: 1, col: 4 },
+  ];
+  for (const spot of starSpots) {
+    if (
+      isCellActive(mask, spot.row, spot.col) &&
+      !isCellFrozen(iceGrid, spot.row, spot.col)
+    ) {
+      grid[spot.row][spot.col] = {
+        id: nextId++,
+        kind: 'green_star',
+        fallRows: GRID_ROWS - spot.row + 1,
+        isNew: true,
+      };
+      break;
+    }
+  }
+  return nextId;
+}
+
 export function createInitialGrid(
   startTileId = 1,
   rng: () => number = Math.random,
@@ -309,28 +343,9 @@ export function createInitialGrid(
     })
   );
 
-  // Stages 1..5 spawn 1 Green Star near the top center of the board
-  if (stage !== undefined && stage >= 1 && stage <= 5) {
-    const starSpots: CellCoord[] = [
-      { row: 0, col: 3 },
-      { row: 0, col: 2 },
-      { row: 0, col: 4 },
-      { row: 1, col: 3 },
-    ];
-    for (const spot of starSpots) {
-      if (
-        isCellActive(mask, spot.row, spot.col) &&
-        !isCellFrozen(iceGrid, spot.row, spot.col)
-      ) {
-        grid[spot.row][spot.col] = {
-          id: nextId++,
-          kind: 'green_star',
-          fallRows: GRID_ROWS - spot.row + 1,
-          isNew: true,
-        };
-        break;
-      }
-    }
+  // Every stage (1..10) spawns 1 Green Star near the top center of the board
+  if (stage !== undefined && stage >= 1 && stage <= TOTAL_STAGES) {
+    nextId = placeTopGreenStar(grid, nextId, iceGrid, mask);
   }
 
   if (!hasValidMoves(grid, iceGrid, mask)) {
@@ -910,14 +925,14 @@ export function resolvePowerUpChain(
     ).length;
     const duckCount = adjacentCluster.filter((x) => x.kind === 'duck').length;
 
-    if (duckCount >= 2) {
-      fusionType = 'fusion_board';
-    } else if (duckCount >= 1 && lobsterCount >= 1) {
+    if (duckCount >= 1 && lobsterCount >= 1) {
       fusionType = 'fusion_cross';
-    } else {
+    } else if (duckCount === 0 && lobsterCount >= 2) {
       fusionType = 'fusion_lobster';
     }
+  }
 
+  if (fusionType !== 'none') {
     for (const item of adjacentCluster) {
       const t = holedGrid[item.coord.row]?.[item.coord.col];
       if (t) triggeredIds.add(t.id);
@@ -951,9 +966,7 @@ export function resolvePowerUpChain(
     const current = queue.shift()!;
     let affected: CellCoord[];
 
-    if (current.triggerType === 'fusion_board') {
-      affected = getAllActiveCells(mask);
-    } else if (current.triggerType === 'fusion_cross') {
+    if (current.triggerType === 'fusion_cross') {
       affected = getCrossCells(current.coord, 1, mask);
     } else if (current.triggerType === 'fusion_lobster') {
       affected = getAreaCells(current.coord, 2, mask);
@@ -988,9 +1001,7 @@ export function resolvePowerUpChain(
       } else if (isPowerUp(target.kind)) {
         if (!triggeredIds.has(target.id)) {
           triggeredIds.add(target.id);
-          if (current.triggerType !== 'fusion_board') {
-            queue.push({ triggerType: target.kind, coord: cell });
-          }
+          queue.push({ triggerType: target.kind, coord: cell });
         }
         holedGrid[cell.row][cell.col] = null;
         destroyedCount += 1;
@@ -1026,13 +1037,11 @@ export function resolvePowerUpChain(
   }
 
   const fusionBonus =
-    fusionType === 'fusion_board'
-      ? 600
-      : fusionType === 'fusion_cross'
-        ? 380
-        : fusionType === 'fusion_lobster'
-          ? 260
-          : 0;
+    fusionType === 'fusion_cross'
+      ? 380
+      : fusionType === 'fusion_lobster'
+        ? 260
+        : 0;
 
   const totalStarsCollected = blastedStarsCount + starPass.collectedCount;
   const allStarCells = [...collectedStarCells, ...starPass.collectedStarCells];
@@ -1059,17 +1068,19 @@ export function resolvePowerUpChain(
 }
 
 /**
- * Triggers the one-time Mega Green Duck Ultimate Booster (Stage 6+):
+ * Triggers the Mega Green Duck Ultimate Booster (available on any stage once 4★ are collected):
  * - Destroys EVERY tile and EVERY Reinforced Ice block across the active board.
  * - Counts all destroyed target tiles and shattered ice toward stage goals.
  * - Does not deduct a move (handled by caller).
+ * - When spawnNextGreenStar is true, drops 1 fresh Green Star at the top so the next cycle starts right away.
  */
 export function resolveMegaGreenDuckBlast(
   grid: Grid,
   iceGrid: IceGrid,
   startTileId: number,
   rng: () => number = Math.random,
-  mask?: BoardMask
+  mask?: BoardMask,
+  spawnNextGreenStar = false
 ): MegaGreenDuckResult {
   const affectedCells = getAllActiveCells(mask);
   const holedGrid = cloneGrid(grid);
@@ -1111,6 +1122,11 @@ export function resolveMegaGreenDuckBlast(
   );
 
   let finalGrid = refilled.grid;
+  let nextId = refilled.nextTileId;
+  if (spawnNextGreenStar) {
+    nextId = placeTopGreenStar(finalGrid, nextId, nextIceGrid, mask);
+  }
+
   let didShuffle = false;
   if (!hasValidMoves(finalGrid, nextIceGrid, mask)) {
     finalGrid = shuffleGrid(finalGrid, rng, nextIceGrid, mask);
@@ -1127,7 +1143,7 @@ export function resolveMegaGreenDuckBlast(
     affectedCells,
     nextGrid: finalGrid,
     nextIceGrid,
-    nextTileId: refilled.nextTileId,
+    nextTileId: nextId,
     collected,
     greenStarsCollected,
     pointsEarned,

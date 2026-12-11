@@ -8,7 +8,6 @@ export interface ParticleCanvasHandle {
   emitFusionExplosion: (origin: CellCoord, affectedCells: CellCoord[]) => void;
   emitDuckCrossBeam: (origin: CellCoord) => void;
   emitFusionCrossBeam: (origin: CellCoord) => void;
-  emitFullBoardClear: (origin: CellCoord, affectedCells: CellCoord[]) => void;
   emitGreenStarCollect: (cells: CellCoord[]) => void;
   emitMegaGreenDuckBlast: (affectedCells: CellCoord[]) => void;
   emitIceShatter: (cells: CellCoord[]) => void;
@@ -51,9 +50,9 @@ interface PooledCrossBeam {
   maxLife: number;
 }
 
-const PARTICLE_POOL_SIZE = 280;
-const RING_POOL_SIZE = 32;
-const BEAM_POOL_SIZE = 8;
+const PARTICLE_POOL_SIZE = 360;
+const RING_POOL_SIZE = 48;
+const BEAM_POOL_SIZE = 16;
 
 export const ParticleCanvas = forwardRef<ParticleCanvasHandle>(
   function ParticleCanvas(_props, ref) {
@@ -576,62 +575,6 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle>(
             palette[k % palette.length]!,
             k % 2 === 0
           );
-        }
-
-        startLoop();
-      },
-
-      emitFullBoardClear(origin, affectedCells) {
-        if (
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ) {
-          return;
-        }
-        const { width, height } = sizeRef.current;
-        if (width === 0 || height === 0) return;
-
-        const cellW = width / GRID_COLS;
-        const cellH = height / GRID_ROWS;
-        const ox = (origin.col + 0.5) * cellW;
-        const oy = (origin.row + 0.5) * cellH;
-
-        for (let b = 0; b < 3; b++) {
-          const beam = beamsRef.current[beamCursorRef.current];
-          beamCursorRef.current = (beamCursorRef.current + 1) % BEAM_POOL_SIZE;
-          beam.active = true;
-          beam.cx = ((b + 1) / 4) * width;
-          beam.cy = ((b + 1) / 4) * height;
-          beam.thickness = cellW * 1.15;
-          beam.life = 0;
-          beam.maxLife = 0.5;
-        }
-
-        spawnRing(ox, oy, cellW * 0.4, Math.max(width, height) * 0.85, 0.56, '#FACC15', 10);
-        spawnRing(ox, oy, cellW * 0.25, Math.max(width, height) * 0.65, 0.44, '#FFFFFF', 7);
-
-        const goldPalette = ['#FACC15', '#FDE047', '#F59E0B', '#FFFFFF'];
-        for (let i = 0; i < affectedCells.length; i++) {
-          const cell = affectedCells[i]!;
-          const cx = (cell.col + 0.5) * cellW;
-          const cy = (cell.row + 0.5) * cellH;
-          if (i % 2 === 0) {
-            spawnRing(cx, cy, cellW * 0.12, cellW * 0.78, 0.3, '#FDE047', 2.5);
-          }
-          for (let k = 0; k < 2; k++) {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = 70 + Math.random() * 170;
-            spawnParticle(
-              cx,
-              cy,
-              Math.cos(angle) * speed,
-              Math.sin(angle) * speed - 50,
-              6 + Math.random() * 6,
-              0.44 + Math.random() * 0.2,
-              goldPalette[(i + k) % goldPalette.length]!,
-              true
-            );
-          }
         }
 
         startLoop();

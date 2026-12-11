@@ -34,7 +34,7 @@ export function BoardOutcomeOverlay({
       aria-modal="true"
       aria-labelledby="outcome-heading"
       data-testid="board-outcome-overlay"
-      className="flex aspect-[7/9] w-full max-w-[min(calc(100vw-28px),calc((100dvh-225px)*0.7778))] items-center justify-center p-3"
+      className="flex aspect-[7/9] w-full max-w-[min(calc(100vw-28px),calc((100dvh-250px)*0.7778))] items-center justify-center p-3"
     >
       <div
         className={`flex w-full max-w-[300px] flex-col items-center rounded-3xl border-[2.5px] border-[#1A1A1A] px-6 py-6 text-center shadow-[0_6px_0_#1A1A1A] ${

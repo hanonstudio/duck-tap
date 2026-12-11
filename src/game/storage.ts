@@ -1,66 +1,89 @@
-const STORAGE_KEY = 'ducktap_save_v2';
+const RECORDS_STORAGE_KEY = 'ducktap_records_v3';
 
 export const MAX_GREEN_STARS = 4;
 
-export interface SavedStats {
+export interface PersistedRecords {
   bestScore: number;
-  unlockedStage: number;
-  highestClearedStage: number;
   biggestBlast: number;
   muted: boolean;
+}
+
+export interface SessionRunStats {
+  unlockedStage: number;
+  highestClearedStage: number;
   greenStarsCollected: number;
   megaDuckUsed: boolean;
 }
 
-const DEFAULT_STATS: SavedStats = {
+export type SavedStats = PersistedRecords & SessionRunStats;
+
+export const DEFAULT_RECORDS: PersistedRecords = {
   bestScore: 0,
-  unlockedStage: 1,
-  highestClearedStage: 0,
   biggestBlast: 0,
   muted: false,
+};
+
+export const DEFAULT_SESSION_RUN: SessionRunStats = {
+  unlockedStage: 1,
+  highestClearedStage: 0,
   greenStarsCollected: 0,
   megaDuckUsed: false,
 };
 
+/**
+ * Clears any legacy Duck Tap localStorage entries (such as old cached stage
+ * unlocks or Green Star counts) so every fresh page load starts cleanly at
+ * Stage 1 with 0/4 Green Stars and higher stages locked.
+ */
+export function clearLegacyDuckTapStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key) keys.push(key);
+    }
+    const hasLegacyKey = keys.some((key) => key !== RECORDS_STORAGE_KEY);
+    if (hasLegacyKey) {
+      window.localStorage.clear();
+    }
+  } catch {
+    // Ignore storage access errors gracefully
+  }
+}
+
 export function loadSavedStats(): SavedStats {
   if (typeof window === 'undefined') {
-    return { ...DEFAULT_STATS };
+    return { ...DEFAULT_RECORDS, ...DEFAULT_SESSION_RUN };
   }
+  clearLegacyDuckTapStorage();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_STATS };
-    const parsed = JSON.parse(raw) as Partial<SavedStats>;
+    const raw = window.localStorage.getItem(RECORDS_STORAGE_KEY);
+    if (!raw) {
+      return { ...DEFAULT_RECORDS, ...DEFAULT_SESSION_RUN };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedRecords>;
     return {
+      ...DEFAULT_SESSION_RUN,
       bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
-      unlockedStage:
-        typeof parsed.unlockedStage === 'number'
-          ? Math.max(1, Math.min(10, Math.floor(parsed.unlockedStage)))
-          : 1,
-      highestClearedStage:
-        typeof parsed.highestClearedStage === 'number'
-          ? Math.max(0, Math.min(10, Math.floor(parsed.highestClearedStage)))
-          : 0,
       biggestBlast:
         typeof parsed.biggestBlast === 'number' ? parsed.biggestBlast : 0,
       muted: Boolean(parsed.muted),
-      greenStarsCollected:
-        typeof parsed.greenStarsCollected === 'number'
-          ? Math.max(
-              0,
-              Math.min(MAX_GREEN_STARS, Math.floor(parsed.greenStarsCollected))
-            )
-          : 0,
-      megaDuckUsed: Boolean(parsed.megaDuckUsed),
     };
   } catch {
-    return { ...DEFAULT_STATS };
+    return { ...DEFAULT_RECORDS, ...DEFAULT_SESSION_RUN };
   }
 }
 
 export function persistSavedStats(stats: SavedStats): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    const records: PersistedRecords = {
+      bestScore: stats.bestScore,
+      biggestBlast: stats.biggestBlast,
+      muted: stats.muted,
+    };
+    window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(records));
   } catch {
     // Ignore storage quota errors gracefully
   }

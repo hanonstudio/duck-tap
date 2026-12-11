@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement, type RefObject } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type {
   BoardMask,
   CellCoord,
@@ -14,6 +15,7 @@ import {
   GRID_COLS,
   GRID_ROWS,
   findConnectedCluster,
+  getBottomActiveRow,
   isCellActive,
   isGreenStar,
   isPowerUp,
@@ -32,6 +34,7 @@ interface GameBoardProps {
   floatingScores: FloatingScore[];
   shakeCounter: number;
   isLocked: boolean;
+  boardRef?: RefObject<HTMLDivElement | null>;
   particleRef: RefObject<ParticleCanvasHandle | null>;
   onTapTile: (row: number, col: number) => void;
 }
@@ -354,6 +357,7 @@ export function GameBoard({
   floatingScores,
   shakeCounter,
   isLocked,
+  boardRef,
   particleRef,
   onTapTile,
 }: GameBoardProps) {
@@ -416,14 +420,6 @@ export function GameBoard({
       const duckCount = kinds.filter((k) => k === 'duck').length;
 
       if (kinds.length > 1) {
-        if (duckCount >= 2) {
-          for (let r = 0; r < GRID_ROWS; r++) {
-            for (let c = 0; c < GRID_COLS; c++) {
-              if (isCellActive(mask, r, c)) keys.add(`${r},${c}`);
-            }
-          }
-          return keys;
-        }
         if (duckCount >= 1 && lobsterCount >= 1) {
           for (let r = 0; r < GRID_ROWS; r++) {
             for (let c = 0; c < GRID_COLS; c++) {
@@ -438,14 +434,16 @@ export function GameBoard({
           }
           return keys;
         }
-        for (let dr = -2; dr <= 2; dr++) {
-          for (let dc = -2; dc <= 2; dc++) {
-            const nr = hoveredCell.row + dr;
-            const nc = hoveredCell.col + dc;
-            if (isCellActive(mask, nr, nc)) keys.add(`${nr},${nc}`);
+        if (duckCount === 0 && lobsterCount >= 2) {
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const nr = hoveredCell.row + dr;
+              const nc = hoveredCell.col + dc;
+              if (isCellActive(mask, nr, nc)) keys.add(`${nr},${nc}`);
+            }
           }
+          return keys;
         }
-        return keys;
       }
 
       if (tile.kind === 'duck') {
@@ -505,13 +503,40 @@ export function GameBoard({
     return list;
   }, [grid, mask]);
 
+  const activeStarCols = useMemo(() => {
+    const cols = new Set<number>();
+    for (const item of tilesList) {
+      if (isGreenStar(item.tile.kind)) {
+        cols.add(item.col);
+      }
+    }
+    return cols;
+  }, [tilesList]);
+
+  const bottomChevronCols = useMemo(() => {
+    if (activeStarCols.size === 0) return [];
+    const list: { col: number; bottomRow: number; isStarCol: boolean }[] = [];
+    for (let col = 0; col < GRID_COLS; col++) {
+      const bottomRow = getBottomActiveRow(mask, col);
+      if (bottomRow >= 0) {
+        list.push({
+          col,
+          bottomRow,
+          isStarCol: activeStarCols.has(col),
+        });
+      }
+    }
+    return list;
+  }, [activeStarCols, mask]);
+
   const handleImageError = (src: string) => {
     setFailedImages((prev) => ({ ...prev, [src]: true }));
   };
 
   return (
     <div
-      className={`relative mx-auto aspect-[7/9] w-full max-w-[min(calc(100vw-28px),calc((100dvh-225px)*0.7778))] select-none ${
+      ref={boardRef}
+      className={`relative mx-auto aspect-[7/9] w-full max-w-[min(calc(100vw-28px),calc((100dvh-250px)*0.7778))] select-none ${
         isShaking ? 'animate-board-shake' : ''
       }`}
       data-testid="game-board"
@@ -535,9 +560,8 @@ export function GameBoard({
             if (adj.length > 1) {
               const lob = adj.filter((k) => k === 'lobster').length;
               const dck = adj.filter((k) => k === 'duck').length;
-              if (dck >= 2) fusionLabel = 'All Clear';
-              else if (dck >= 1 && lob >= 1) fusionLabel = '3×3 Cross';
-              else fusionLabel = '5×5 Blast';
+              if (dck >= 1 && lob >= 1) fusionLabel = '3×3 Cross';
+              else if (dck === 0 && lob >= 2) fusionLabel = '5×5 Blast';
             }
           }
 
@@ -567,6 +591,37 @@ export function GameBoard({
           );
         })}
       </div>
+
+      {/* Subtle downward chevrons along bottom playable column edges when a Green Star is active */}
+      {bottomChevronCols.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20"
+        >
+          {bottomChevronCols.map(({ col, bottomRow, isStarCol }) => (
+            <div
+              key={col}
+              data-testid="bottom-star-chevron"
+              data-star-col={isStarCol ? 'true' : 'false'}
+              className={`absolute flex items-center justify-center ${
+                isStarCol
+                  ? 'animate-chevron-bob text-[#16A34A] drop-shadow-[0_1px_1px_rgba(255,255,255,0.95)]'
+                  : '-translate-x-1/2 -translate-y-[82%] text-[#15803D]/55'
+              }`}
+              style={{
+                left: `${((col + 0.5) / GRID_COLS) * 100}%`,
+                top: `${((bottomRow + 1) / GRID_ROWS) * 100}%`,
+              }}
+            >
+              <ChevronDown
+                className={
+                  isStarCol ? 'h-4 w-4 stroke-[3.2]' : 'h-3.5 w-3.5 stroke-[2.75]'
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Pooled Canvas2D particles & lightning/explosions */}
       <ParticleCanvas ref={particleRef} />

@@ -67,8 +67,7 @@ export type BlastWaveTrigger =
   | 'lobster'
   | 'duck'
   | 'fusion_lobster'
-  | 'fusion_cross'
-  | 'fusion_board';
+  | 'fusion_cross';
 
 export interface BlastWave {
   triggerType: BlastWaveTrigger;
@@ -94,7 +93,7 @@ export interface RegularBlastResult {
 
 export interface PowerUpChainResult {
   waves: BlastWave[];
-  fusionType: 'none' | 'fusion_lobster' | 'fusion_cross' | 'fusion_board';
+  fusionType: 'none' | 'fusion_lobster' | 'fusion_cross';
   nextGrid: Grid;
   nextIceGrid: IceGrid;
   nextTileId: number;

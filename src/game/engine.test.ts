@@ -20,6 +20,7 @@ import {
   resolvePowerUpChain,
   resolveRegularTapBlast,
 } from './engine';
+import { loadSavedStats, persistSavedStats } from './storage';
 import type { Grid, TileKind } from './types';
 
 function makeGrid(layout: (TileKind | null)[][]): Grid {
@@ -37,8 +38,8 @@ function makeSolidLayout(kind: TileKind = 'blue'): TileKind[][] {
   );
 }
 
-test('createInitialGrid spawns 1 Green Star near top on Stages 1-5 only and not on Stage 6+', () => {
-  for (let s = 1; s <= 5; s++) {
+test('createInitialGrid spawns 1 Green Star near top on all stages 1-10', () => {
+  for (let s = 1; s <= TOTAL_STAGES; s++) {
     const mask = getStageMask(s);
     const { grid } = createInitialGrid(1, () => 0.45, undefined, mask, s);
     let starCount = 0;
@@ -48,18 +49,6 @@ test('createInitialGrid spawns 1 Green Star near top on Stages 1-5 only and not 
       }
     }
     assert.equal(starCount, 1);
-  }
-
-  for (let s = 6; s <= 10; s++) {
-    const mask = getStageMask(s);
-    const { grid } = createInitialGrid(1, () => 0.45, undefined, mask, s);
-    let starCount = 0;
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        if (grid[r][c]?.kind === 'green_star') starCount++;
-      }
-    }
-    assert.equal(starCount, 0);
   }
 });
 
@@ -98,7 +87,29 @@ test('Green Star is collected when hit by Red Lobster or Yellow Duck explosion',
   assert.ok(!res.nextGrid.flat().some((t) => t && isGreenStar(t.kind)));
 });
 
-test('Mega Green Duck Ultimate Booster clears all tiles & all Reinforced Ice simultaneously', () => {
+test('Mega Green Duck Ultimate Booster clears all tiles & Reinforced Ice on any stage and spawns next Green Star when requested', () => {
+  const mask1 = getStageMask(1);
+  const { grid: grid1, nextTileId: nextId1 } = createInitialGrid(
+    1,
+    () => 0.45,
+    undefined,
+    mask1,
+    1
+  );
+  const res1 = resolveMegaGreenDuckBlast(
+    grid1,
+    createEmptyIceGrid(),
+    nextId1,
+    () => 0.2,
+    mask1,
+    true
+  );
+  assert.equal(res1.affectedCells.length, 63);
+  const freshStars = res1.nextGrid
+    .flat()
+    .filter((t) => t && isGreenStar(t.kind));
+  assert.equal(freshStars.length, 1);
+
   const mask6 = getStageMask(6); // Donut with 54 active cells
   const cfg6 = getStageConfig(6);
   const ice6 = createStageIceGrid(6, cfg6.goals.ice, mask6);
@@ -114,7 +125,10 @@ test('Mega Green Duck Ultimate Booster clears all tiles & all Reinforced Ice sim
   assert.equal(res.affectedCells.length, 54);
   assert.equal(res.collected.ice, cfg6.goals.ice);
   assert.equal(
-    res.collected.green + res.collected.blue + res.collected.purple,
+    res.collected.green +
+      res.collected.blue +
+      res.collected.purple +
+      res.greenStarsCollected,
     54
   );
   // Every ice cell is now 0
@@ -234,22 +248,25 @@ test('Adjacent Power-Up Fusion: Lobster+Duck = 3 rows + 3 columns cross blast', 
   assert.equal(res.nextIceGrid[8][4], 0);
 });
 
-test('Adjacent Power-Up Fusion: Duck+Duck = Full-Board Clear', () => {
+test('Adjacent Yellow Ducks do not trigger full-board blast and instead fire normal cross-beam waves', () => {
   const layout = makeSolidLayout('purple');
   layout[4][3] = 'duck';
   layout[5][3] = 'duck';
   const ice = createEmptyIceGrid();
-  ice[0][0] = 1;
-  ice[8][6] = 1;
+  ice[0][0] = 1; // outside both crosses (row 4, row 5, col 3)
+  ice[4][0] = 1; // inside first duck's row
+  ice[5][6] = 1; // inside second duck's row
 
   const grid = makeGrid(layout);
   const res = resolvePowerUpChain(grid, ice, 4, 3, 900, () => 0.3);
   assert.ok(res !== null);
-  assert.equal(res.fusionType, 'fusion_board');
-  assert.equal(res.waves.length, 1);
-  assert.equal(res.waves[0]?.affectedCells.length, GRID_ROWS * GRID_COLS);
-  assert.equal(res.nextIceGrid[0][0], 0);
-  assert.equal(res.nextIceGrid[8][6], 0);
+  assert.equal(res.fusionType, 'none');
+  assert.equal(res.waves.length, 2);
+  assert.equal(res.waves[0]?.triggerType, 'duck');
+  assert.equal(res.waves[1]?.triggerType, 'duck');
+  assert.equal(res.nextIceGrid[0][0], 1);
+  assert.equal(res.nextIceGrid[4][0], 0);
+  assert.equal(res.nextIceGrid[5][6], 0);
   assert.equal(res.collected.ice, 2);
 });
 
@@ -342,4 +359,74 @@ test('createFullMask returns 9 rows x 7 cols all active', () => {
   assert.equal(full.length, 9);
   assert.equal(full[0].length, 7);
   assert.equal(full.flat().every(Boolean), true);
+});
+
+test('loadSavedStats clears legacy localStorage keys and always resets stage/stars to Stage 1', () => {
+  const store = new Map<string, string>([
+    [
+      'ducktap_save_v2',
+      JSON.stringify({
+        bestScore: 9999,
+        unlockedStage: 7,
+        highestClearedStage: 6,
+        greenStarsCollected: 4,
+        megaDuckUsed: true,
+      }),
+    ],
+  ]);
+
+  const fakeStorage = {
+    get length() {
+      return store.size;
+    },
+    key(i: number) {
+      return Array.from(store.keys())[i] ?? null;
+    },
+    getItem(k: string) {
+      return store.get(k) ?? null;
+    },
+    setItem(k: string, v: string) {
+      store.set(k, v);
+    },
+    removeItem(k: string) {
+      store.delete(k);
+    },
+    clear() {
+      store.clear();
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window: unknown }).window = { localStorage: fakeStorage };
+  try {
+    const loaded = loadSavedStats();
+    assert.equal(store.has('ducktap_save_v2'), false);
+    assert.equal(loaded.unlockedStage, 1);
+    assert.equal(loaded.highestClearedStage, 0);
+    assert.equal(loaded.greenStarsCollected, 0);
+    assert.equal(loaded.megaDuckUsed, false);
+
+    persistSavedStats({
+      ...loaded,
+      bestScore: 2500,
+      unlockedStage: 6,
+      highestClearedStage: 5,
+      greenStarsCollected: 4,
+      megaDuckUsed: true,
+    });
+
+    // Fresh session load still starts at Stage 1 with 0 stars, while bestScore stays
+    const reloaded = loadSavedStats();
+    assert.equal(reloaded.unlockedStage, 1);
+    assert.equal(reloaded.highestClearedStage, 0);
+    assert.equal(reloaded.greenStarsCollected, 0);
+    assert.equal(reloaded.megaDuckUsed, false);
+    assert.equal(reloaded.bestScore, 2500);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window: unknown }).window = prevWindow;
+    }
+  }
 });

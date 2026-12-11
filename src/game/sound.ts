@@ -196,22 +196,38 @@ class SoundEngine {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+
+    if (isBoardClear) {
+      const megaSweep = ctx.createOscillator();
+      const megaGain = ctx.createGain();
+      megaSweep.type = 'sawtooth';
+      megaSweep.frequency.setValueAtTime(180, now);
+      megaSweep.frequency.exponentialRampToValueAtTime(1760, now + 0.22);
+      megaSweep.frequency.exponentialRampToValueAtTime(220, now + 0.5);
+      megaGain.gain.setValueAtTime(0.16, now);
+      megaGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+      megaSweep.connect(megaGain);
+      megaGain.connect(ctx.destination);
+      megaSweep.start(now);
+      megaSweep.stop(now + 0.54);
+    }
+
     const shimmer = isBoardClear
-      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0]
       : [523.25, 783.99, 1046.5, 1318.51];
     shimmer.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const start = now + idx * 0.03;
+      const start = now + idx * 0.032;
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.13, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      gain.gain.linearRampToValueAtTime(isBoardClear ? 0.15 : 0.13, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + (isBoardClear ? 0.46 : 0.34));
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
-      osc.stop(start + 0.36);
+      osc.stop(start + (isBoardClear ? 0.48 : 0.36));
     });
   }
 

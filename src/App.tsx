@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Shuffle } from 'lucide-react';
 import { TILE_CATALOG } from './game/catalog';
 import {
+  GRID_COLS,
+  GRID_ROWS,
   TOTAL_STAGES,
   createInitialGrid,
   createStageIceGrid,
@@ -17,6 +19,7 @@ import {
 } from './game/engine';
 import { soundEngine } from './game/sound';
 import {
+  DEFAULT_SESSION_RUN,
   MAX_GREEN_STARS,
   loadSavedStats,
   persistSavedStats,
@@ -36,7 +39,7 @@ import { GameBoard } from './components/GameBoard';
 import {
   DesktopStageSidebar,
   GameplayTopHud,
-  MegaGreenDuckBoosterSlot,
+  StarToDuckBar,
 } from './components/GameHud';
 import { TitleScreen } from './components/TitleScreen';
 import {
@@ -44,9 +47,23 @@ import {
   BoardOutcomeOverlay,
 } from './components/GameModals';
 
-function getInitialUrlParams(): { autostart: boolean; stage: number } {
+interface FlyingStarFlight {
+  id: number;
+  startX: number;
+  startY: number;
+  dx: number;
+  dy: number;
+  targetSlotIndex: number;
+  active: boolean;
+}
+
+function getInitialUrlParams(): {
+  autostart: boolean;
+  stage: number;
+  stars: number;
+} {
   if (typeof window === 'undefined') {
-    return { autostart: false, stage: 1 };
+    return { autostart: false, stage: 1, stars: 0 };
   }
   const params = new URLSearchParams(window.location.search);
   const autostart = params.get('autostart') === '1';
@@ -55,7 +72,12 @@ function getInitialUrlParams(): { autostart: boolean; stage: number } {
     Number.isFinite(rawStage) && rawStage >= 1
       ? Math.min(TOTAL_STAGES, Math.floor(rawStage))
       : 1;
-  return { autostart, stage };
+  const rawStars = Number(params.get('stars') || '0');
+  const stars =
+    Number.isFinite(rawStars) && rawStars >= 0
+      ? Math.min(MAX_GREEN_STARS, Math.floor(rawStars))
+      : 0;
+  return { autostart, stage, stars };
 }
 
 const EMPTY_PROGRESS: StageProgress = {
@@ -67,7 +89,18 @@ const EMPTY_PROGRESS: StageProgress = {
 
 export default function App() {
   const initialParams = useMemo(() => getInitialUrlParams(), []);
-  const initialStats = useMemo<SavedStats>(() => loadSavedStats(), []);
+  const initialStats = useMemo<SavedStats>(() => {
+    const base = loadSavedStats();
+    if (initialParams.stage > 1 || initialParams.stars > 0) {
+      return {
+        ...base,
+        unlockedStage: Math.max(base.unlockedStage, initialParams.stage),
+        highestClearedStage: Math.max(0, initialParams.stage - 1),
+        greenStarsCollected: initialParams.stars,
+      };
+    }
+    return base;
+  }, [initialParams.stage, initialParams.stars]);
 
   const [savedStats, setSavedStats] = useState<SavedStats>(initialStats);
   const [bestScoreOpen, setBestScoreOpen] = useState(false);
@@ -124,11 +157,24 @@ export default function App() {
   const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
   const [shuffleNotice, setShuffleNotice] = useState<string | null>(null);
   const [megaShockwaveActive, setMegaShockwaveActive] = useState(false);
+  const [flyingStars, setFlyingStars] = useState<FlyingStarFlight[]>([]);
+  const [pendingStarSlots, setPendingStarSlots] = useState<Set<number>>(
+    () => new Set()
+  );
+  const [poppingStarSlot, setPoppingStarSlot] = useState<number | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const isLockedRef = useRef(false);
 
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const starSlotRefs = useRef<(HTMLDivElement | null)[]>([
+    null,
+    null,
+    null,
+    null,
+  ]);
   const particleRef = useRef<ParticleCanvasHandle | null>(null);
   const floatingIdRef = useRef(1);
+  const starFlightIdRef = useRef(1);
   const timeoutsRef = useRef<number[]>([]);
 
   const clearTimers = useCallback(() => {
@@ -179,6 +225,9 @@ export default function App() {
       setFloatingScores([]);
       setShuffleNotice(null);
       setMegaShockwaveActive(false);
+      setFlyingStars([]);
+      setPendingStarSlots(new Set());
+      setPoppingStarSlot(null);
       setOutcome(null);
 
       const config = getStageConfig(clampedStage);
@@ -219,25 +268,121 @@ export default function App() {
     [clearTimers]
   );
 
+  const handleRegisterStarSlot = useCallback(
+    (index: number, el: HTMLDivElement | null) => {
+      starSlotRefs.current[index] = el;
+    },
+    []
+  );
+
+  const launchFlyingGreenStars = useCallback(
+    (
+      cells: CellCoord[],
+      prevStarCount: number,
+      collectedCount: number
+    ) => {
+      if (collectedCount <= 0 || prevStarCount >= MAX_GREEN_STARS) return;
+      const slotsToFill = Math.min(
+        collectedCount,
+        MAX_GREEN_STARS - prevStarCount
+      );
+      if (slotsToFill <= 0) return;
+
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const boardRect = boardRef.current?.getBoundingClientRect();
+      if (!boardRect || reducedMotion) return;
+
+      const createdFlights: FlyingStarFlight[] = [];
+      const newPendingSlots: number[] = [];
+
+      for (let i = 0; i < slotsToFill; i++) {
+        const slotIdx = prevStarCount + i;
+        const slotRect = starSlotRefs.current[slotIdx]?.getBoundingClientRect();
+        const cell = cells[i] ?? cells[0];
+        if (!slotRect || !cell) continue;
+
+        const startX =
+          boardRect.left + ((cell.col + 0.5) / GRID_COLS) * boardRect.width;
+        const startY =
+          boardRect.top + ((cell.row + 0.5) / GRID_ROWS) * boardRect.height;
+        const endX = slotRect.left + slotRect.width / 2;
+        const endY = slotRect.top + slotRect.height / 2;
+
+        createdFlights.push({
+          id: starFlightIdRef.current++,
+          startX,
+          startY,
+          dx: endX - startX,
+          dy: endY - startY,
+          targetSlotIndex: slotIdx,
+          active: false,
+        });
+        newPendingSlots.push(slotIdx);
+      }
+
+      if (createdFlights.length === 0) return;
+
+      setPendingStarSlots((prev) => {
+        const next = new Set(prev);
+        for (const s of newPendingSlots) next.add(s);
+        return next;
+      });
+      setFlyingStars((prev) => [...prev, ...createdFlights]);
+
+      const flightIds = new Set(createdFlights.map((f) => f.id));
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setFlyingStars((prev) =>
+            prev.map((f) =>
+              flightIds.has(f.id) ? { ...f, active: true } : f
+            )
+          );
+        });
+      });
+
+      scheduleTimeout(() => {
+        setFlyingStars((prev) => prev.filter((f) => !flightIds.has(f.id)));
+        setPendingStarSlots((prev) => {
+          const next = new Set(prev);
+          for (const s of newPendingSlots) next.delete(s);
+          return next;
+        });
+        const lastSlot = newPendingSlots[newPendingSlots.length - 1];
+        if (lastSlot !== undefined) {
+          setPoppingStarSlot(lastSlot);
+          scheduleTimeout(() => {
+            setPoppingStarSlot((cur) => (cur === lastSlot ? null : cur));
+          }, 360);
+        }
+      }, 470);
+    },
+    [scheduleTimeout]
+  );
+
   const handleStartGame = useCallback(() => {
-    if (
-      stage === 1 &&
-      (savedStats.megaDuckUsed || savedStats.highestClearedStage >= TOTAL_STAGES)
-    ) {
+    if (stage === 1 && savedStats.highestClearedStage >= TOTAL_STAGES) {
       updateAndPersistStats((prev) => ({
         ...prev,
-        greenStarsCollected: 0,
-        megaDuckUsed: false,
+        ...DEFAULT_SESSION_RUN,
       }));
     }
     initStageRun(stage, 0, true);
   }, [
     initStageRun,
     savedStats.highestClearedStage,
-    savedStats.megaDuckUsed,
     stage,
     updateAndPersistStats,
   ]);
+
+  const handleResetRun = useCallback(() => {
+    updateAndPersistStats((prev) => ({
+      ...prev,
+      ...DEFAULT_SESSION_RUN,
+    }));
+    initStageRun(1, 0, false);
+  }, [initStageRun, updateAndPersistStats]);
 
   const handleRetryStage = useCallback(() => {
     initStageRun(stage, 0, true);
@@ -251,8 +396,7 @@ export default function App() {
   const handlePlayAgainFromStart = useCallback(() => {
     updateAndPersistStats((prev) => ({
       ...prev,
-      greenStarsCollected: 0,
-      megaDuckUsed: false,
+      ...DEFAULT_SESSION_RUN,
     }));
     initStageRun(1, 0, true);
   }, [initStageRun, updateAndPersistStats]);
@@ -417,13 +561,7 @@ export default function App() {
               soundEngine.playIceCrack();
             }
 
-            if (wave.triggerType === 'fusion_board') {
-              particleRef.current?.emitFullBoardClear(
-                wave.origin,
-                wave.affectedCells
-              );
-              soundEngine.playFusionBoom(true);
-            } else if (wave.triggerType === 'fusion_cross') {
+            if (wave.triggerType === 'fusion_cross') {
               particleRef.current?.emitFusionCrossBeam(wave.origin);
               soundEngine.playFusionBoom(true);
             } else if (wave.triggerType === 'fusion_lobster') {
@@ -449,17 +587,15 @@ export default function App() {
         const totalBlastWait = (chain.waves.length - 1) * waveStepMs + 170;
         const primaryItem = TILE_CATALOG[tapped.kind];
         const popupTitle =
-          chain.fusionType === 'fusion_board'
-            ? 'Board Clear!'
-            : chain.fusionType === 'fusion_cross'
-              ? '3×3 Cross!'
-              : chain.fusionType === 'fusion_lobster'
-                ? 'Fusion 5×5!'
-                : chain.waves.length > 1
-                  ? `${chain.waves.length}× Chain!`
-                  : tapped.kind === 'duck'
-                    ? 'Lightning Cross!'
-                    : '3×3 Boom!';
+          chain.fusionType === 'fusion_cross'
+            ? '3×3 Cross!'
+            : chain.fusionType === 'fusion_lobster'
+              ? 'Fusion 5×5!'
+              : chain.waves.length > 1
+                ? `${chain.waves.length}× Chain!`
+                : tapped.kind === 'duck'
+                  ? 'Lightning Cross!'
+                  : '3×3 Boom!';
         addFloatingPopup(
           row,
           col,
@@ -489,6 +625,11 @@ export default function App() {
           if (chain.greenStarsCollected > 0) {
             particleRef.current?.emitGreenStarCollect(chain.collectedStarCells);
             soundEngine.playGreenStarCollect();
+            launchFlyingGreenStars(
+              chain.collectedStarCells,
+              savedStats.greenStarsCollected,
+              chain.greenStarsCollected
+            );
             const firstStar = chain.collectedStarCells[0];
             if (firstStar) {
               addFloatingPopup(
@@ -620,6 +761,11 @@ export default function App() {
         if (blast.greenStarsCollected > 0) {
           particleRef.current?.emitGreenStarCollect(blast.collectedStarCells);
           soundEngine.playGreenStarCollect();
+          launchFlyingGreenStars(
+            blast.collectedStarCells,
+            savedStats.greenStarsCollected,
+            blast.greenStarsCollected
+          );
           const firstStar = blast.collectedStarCells[0];
           if (firstStar) {
             addFloatingPopup(
@@ -659,10 +805,12 @@ export default function App() {
       finishTurnEvaluation,
       grid,
       iceGrid,
+      launchFlyingGreenStars,
       movesLeft,
       phase,
       progress,
       runBiggestBlast,
+      savedStats.greenStarsCollected,
       scheduleTimeout,
       score,
       stageConfig.mask,
@@ -676,9 +824,7 @@ export default function App() {
     if (
       phase !== 'playing' ||
       isLockedRef.current ||
-      stage < 6 ||
-      savedStats.greenStarsCollected < MAX_GREEN_STARS ||
-      savedStats.megaDuckUsed
+      savedStats.greenStarsCollected < MAX_GREEN_STARS
     ) {
       return;
     }
@@ -688,11 +834,15 @@ export default function App() {
       iceGrid,
       nextTileIdRef.current,
       Math.random,
-      stageConfig.mask
+      stageConfig.mask,
+      true
     );
 
     isLockedRef.current = true;
     setIsLocked(true);
+    setFlyingStars([]);
+    setPendingStarSlots(new Set());
+    setPoppingStarSlot(null);
     setMegaShockwaveActive(true);
     scheduleTimeout(() => setMegaShockwaveActive(false), 700);
 
@@ -720,10 +870,12 @@ export default function App() {
       ice: progress.ice + result.collected.ice,
     };
 
+    // Reset collected stars back to 0/4 so the player can collect 4 new stars for another Mega Green Duck
     updateAndPersistStats((prev) => ({
       ...prev,
       bestScore: Math.max(prev.bestScore, newTotalScore),
-      megaDuckUsed: true,
+      greenStarsCollected: 0,
+      megaDuckUsed: false,
     }));
 
     scheduleTimeout(() => {
@@ -754,10 +906,8 @@ export default function App() {
     phase,
     progress,
     savedStats.greenStarsCollected,
-    savedStats.megaDuckUsed,
     scheduleTimeout,
     score,
-    stage,
     stageConfig.mask,
     updateAndPersistStats,
   ]);
@@ -808,20 +958,21 @@ export default function App() {
               selectedStage={stage}
               unlockedStage={savedStats.unlockedStage}
               highestClearedStage={savedStats.highestClearedStage}
+              greenStarsCollected={savedStats.greenStarsCollected}
               muted={savedStats.muted}
               onSelectStage={(s) => handleSelectStage(s)}
               onToggleMute={handleToggleMute}
               onStartGame={handleStartGame}
               onOpenBestScore={() => setBestScoreOpen(true)}
+              onResetRun={handleResetRun}
             />
           ) : (
-            <div className="flex flex-1 flex-col gap-2.5">
+            <div className="flex flex-1 flex-col gap-2">
               <GameplayTopHud
                 stageConfig={stageConfig}
                 score={score}
                 movesLeft={movesLeft}
                 progress={progress}
-                greenStarsCollected={savedStats.greenStarsCollected}
                 muted={savedStats.muted}
                 onBack={handleBackToTitle}
                 onToggleMute={handleToggleMute}
@@ -848,6 +999,7 @@ export default function App() {
                     floatingScores={floatingScores}
                     shakeCounter={shakeCounter}
                     isLocked={isLocked || phase !== 'playing'}
+                    boardRef={boardRef}
                     particleRef={particleRef}
                     onTapTile={handleTapTile}
                   />
@@ -863,31 +1015,28 @@ export default function App() {
                 )}
               </div>
 
-              {/* Bottom center Mega Green Duck Ultimate Booster slot (+ mobile Shuffle) */}
+              {/* Unified Star-to-Duck Collection Bar + Legend/Shuffle */}
               {phase === 'playing' && (
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 pt-0.5">
-                  <div aria-hidden="true" className="hidden lg:block" />
-                  <div className="flex flex-col justify-self-start font-display text-[10px] font-bold leading-tight text-[#1A1A1A]/85 lg:hidden">
-                    <span>5–6 = Bomb</span>
-                    <span>7+ = Duck</span>
-                  </div>
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <StarToDuckBar
+                    greenStarsCollected={savedStats.greenStarsCollected}
+                    pendingStarSlots={pendingStarSlots}
+                    poppingStarSlot={poppingStarSlot}
+                    isLocked={isLocked}
+                    onRegisterStarSlot={handleRegisterStarSlot}
+                    onTrigger={handleTriggerMegaGreenDuck}
+                  />
 
-                  <div className="justify-self-center">
-                    <MegaGreenDuckBoosterSlot
-                      stage={stage}
-                      greenStarsCollected={savedStats.greenStarsCollected}
-                      megaDuckUsed={savedStats.megaDuckUsed}
-                      isLocked={isLocked}
-                      onTrigger={handleTriggerMegaGreenDuck}
-                    />
-                  </div>
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="font-display text-[11px] font-bold text-[#1A1A1A]/85">
+                      5–6 = Bomb · 7+ = Duck
+                    </span>
 
-                  <div className="justify-self-end lg:hidden">
                     <button
                       type="button"
                       disabled={shufflesLeft <= 0}
                       onClick={handleShuffle}
-                      className="flex min-h-[38px] cursor-pointer items-center gap-1 rounded-full border-[2px] border-[#1A1A1A] bg-[#FFFDF0] px-2.5 font-display text-[11px] font-bold text-[#1A1A1A] shadow-[0_2px_0_#1A1A1A] active:scale-95 disabled:opacity-45 whitespace-nowrap"
+                      className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full border-[2px] border-[#1A1A1A] bg-[#FFFDF0] px-3 font-display text-[11px] font-bold text-[#1A1A1A] shadow-[0_2px_0_#1A1A1A] active:scale-95 disabled:opacity-45 whitespace-nowrap lg:hidden"
                     >
                       <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Shuffle ({shufflesLeft})</span>
@@ -908,7 +1057,6 @@ export default function App() {
             unlockedStage={savedStats.unlockedStage}
             highestClearedStage={savedStats.highestClearedStage}
             greenStarsCollected={savedStats.greenStarsCollected}
-            megaDuckUsed={savedStats.megaDuckUsed}
             comboMultiplier={comboMultiplier}
             shufflesLeft={shufflesLeft}
             goals={stageConfig.goals}
@@ -919,9 +1067,48 @@ export default function App() {
         )}
       </div>
 
+      {/* Flying green star animation moving from collected bottom cell into bottom bar star slot */}
+      {flyingStars.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+        >
+          {flyingStars.map((flight) => (
+            <div
+              key={flight.id}
+              data-testid="flying-green-star"
+              className="absolute"
+              style={{
+                left: flight.startX,
+                top: flight.startY,
+                transform: flight.active
+                  ? `translate3d(calc(-50% + ${flight.dx}px), calc(-50% + ${flight.dy}px), 0) scale(0.85) rotate(180deg)`
+                  : 'translate3d(-50%, -50%, 0) scale(1.25) rotate(0deg)',
+                transition:
+                  'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-8 w-8 drop-shadow-[0_2px_6px_rgba(34,197,94,0.85)]"
+              >
+                <path
+                  d="M12 2.5l2.85 5.78 6.38.93-4.61 4.5 1.09 6.35L12 17.06l-5.71 3 1.09-6.35-4.61-4.5 6.38-.93L12 2.5z"
+                  fill="#22C55E"
+                  stroke="#1A1A1A"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+          ))}
+        </div>
+      )}
+
       {megaShockwaveActive && (
         <div
           aria-hidden="true"
+          data-testid="mega-emerald-shockwave"
           className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
         >
           <div className="absolute inset-0 bg-[#22C55E]/25 transition-opacity" />
