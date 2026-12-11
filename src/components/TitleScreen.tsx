@@ -6,9 +6,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { MASCOT_ASSETS } from '../game/catalog';
+import { MASCOT_ASSETS, MASCOT_FALLBACKS } from '../game/catalog';
 import { TOTAL_STAGES } from '../game/engine';
 import { MAX_GREEN_STARS } from '../game/storage';
+import { SmartImg } from './SmartImg';
 
 interface TitleScreenProps {
   selectedStage: number;
@@ -95,8 +96,9 @@ export function TitleScreen({
       <div className="flex flex-1 flex-col items-center justify-between rounded-3xl border-[2.5px] border-[#1A1A1A] bg-[#FFFDF0] px-5 py-4 shadow-[0_4px_0_#1A1A1A]">
         <div className="flex flex-1 items-center justify-center py-1.5">
           <div className="relative h-36 w-36 overflow-hidden rounded-full bg-white shadow-[0_10px_24px_rgba(26,26,26,0.16)] sm:h-44 sm:w-44">
-            <img
+            <SmartImg
               src={MASCOT_ASSETS.startDuck}
+              fallbacks={MASCOT_FALLBACKS.startDuck}
               alt="Duck Tap Mascot"
               referrerPolicy="no-referrer"
               className="h-full w-full scale-[1.06] rounded-full object-cover"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement, type RefObject } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Snowflake } from 'lucide-react';
 import type {
   BoardMask,
   CellCoord,
@@ -22,6 +22,7 @@ import {
 } from '../game/engine';
 import { ParticleCanvas, type ParticleCanvasHandle } from './ParticleCanvas';
 import { GreenStarCoinFallback, ShapePip } from './ShapePip';
+import { SmartImg } from './SmartImg';
 
 interface GameBoardProps {
   grid: Grid;
@@ -45,6 +46,7 @@ interface PhotoTileButtonProps {
   col: number;
   item: TileCatalogItem;
   imgSrc: string;
+  fallbacks?: readonly string[];
   imgFailed: boolean;
   isIced: boolean;
   isBlasting: boolean;
@@ -65,6 +67,7 @@ function PhotoTileButton({
   col,
   item,
   imgSrc,
+  fallbacks,
   imgFailed,
   isIced,
   isBlasting,
@@ -191,12 +194,13 @@ function PhotoTileButton({
         }`}
       >
         {!imgFailed ? (
-          <img
+          <SmartImg
             src={imgSrc}
+            fallbacks={fallbacks}
             alt={isIced ? `Frozen ${item.name}` : item.name}
             referrerPolicy="no-referrer"
             draggable={false}
-            onError={() => onImageError(imgSrc)}
+            onFinalError={() => onImageError(imgSrc)}
             className={`h-full w-full rounded-full object-cover ${
               isStar ? 'scale-[1.1]' : 'scale-[1.06]'
             }`}
@@ -205,7 +209,7 @@ function PhotoTileButton({
           <GreenStarCoinFallback />
         ) : (
           <div
-            className="flex h-full w-full items-center justify-center rounded-full"
+            className="relative flex h-full w-full items-center justify-center rounded-full"
             style={{ backgroundColor: item.softBgHex }}
           >
             <ShapePip
@@ -213,6 +217,12 @@ function PhotoTileButton({
               color={item.accentHex}
               className="h-5 w-5"
             />
+            {isIced && (
+              <Snowflake
+                className="absolute right-1 top-1 h-3.5 w-3.5 text-sky-600"
+                aria-hidden="true"
+              />
+            )}
           </div>
         )}
 
@@ -546,13 +556,17 @@ export function GameBoard({
       <ShapedBoardOutline mask={mask} />
 
       {/* Interactive glossy circular coin buttons */}
-      <div className="relative h-full w-full">
+      <div className="relative h-full w-full overflow-hidden">
         {tilesList.map(({ row, col, tile }) => {
           const cellKey = `${row},${col}`;
           const item = catalog[tile.kind];
           const isIced = (iceGrid[row]?.[col] ?? 0) > 0;
           const imgSrc =
             isIced && item.frozenImage ? item.frozenImage : item.defaultImage;
+          const fallbackImgs =
+            isIced && item.frozenImage
+              ? item.frozenFallbackImages
+              : item.fallbackImages;
 
           let fusionLabel: string | null = null;
           if (isPowerUp(tile.kind)) {
@@ -573,6 +587,7 @@ export function GameBoard({
               col={col}
               item={item}
               imgSrc={imgSrc}
+              fallbacks={fallbackImgs}
               imgFailed={Boolean(failedImages[imgSrc])}
               isIced={isIced}
               isBlasting={blastingKeys.has(cellKey)}

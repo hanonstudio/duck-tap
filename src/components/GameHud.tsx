@@ -11,7 +11,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { MASCOT_ASSETS, REGULAR_COLOR_IDS, TILE_CATALOG } from '../game/catalog';
+import {
+  MASCOT_ASSETS,
+  MASCOT_FALLBACKS,
+  REGULAR_COLOR_IDS,
+  TILE_CATALOG,
+} from '../game/catalog';
 import { TOTAL_STAGES } from '../game/engine';
 import { MAX_GREEN_STARS } from '../game/storage';
 import type {
@@ -20,6 +25,7 @@ import type {
   StageProgress,
 } from '../game/types';
 import { MegaGreenDuckFallback } from './ShapePip';
+import { SmartImg } from './SmartImg';
 
 interface GameplayTopHudProps {
   stageConfig: StageConfig;
@@ -33,12 +39,14 @@ interface GameplayTopHudProps {
 
 function MiniGoalChip({
   imgSrc,
+  fallbacks,
   label,
   collected,
   target,
   isIce = false,
 }: {
   imgSrc?: string;
+  fallbacks?: readonly string[];
   label: string;
   collected: number;
   target: number;
@@ -58,8 +66,9 @@ function MiniGoalChip({
         </span>
       ) : (
         <span className="h-6 w-6 shrink-0 overflow-hidden rounded-full border-[1.5px] border-[#1A1A1A] bg-white">
-          <img
-            src={imgSrc}
+          <SmartImg
+            src={imgSrc ?? ''}
+            fallbacks={fallbacks}
             alt={label}
             referrerPolicy="no-referrer"
             className="h-full w-full scale-[1.06] rounded-full object-cover"
@@ -118,6 +127,7 @@ export function GameplayTopHud({
                   <MiniGoalChip
                     key={colorId}
                     imgSrc={item.defaultImage}
+                    fallbacks={item.fallbackImages}
                     label={item.name}
                     collected={progress[colorId]}
                     target={goals[colorId]}
@@ -346,11 +356,12 @@ export function StarToDuckBar({
         >
           <span className="relative h-full w-full overflow-hidden rounded-full">
             {!imgFailed ? (
-              <img
+              <SmartImg
                 src={MASCOT_ASSETS.megaGreenDuck}
+                fallbacks={MASCOT_FALLBACKS.megaGreenDuck}
                 alt="Mega Green Duck"
                 referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
+                onFinalError={() => setImgFailed(true)}
                 className={`h-full w-full scale-[1.24] rounded-full object-cover ${
                   !isReady ? 'grayscale-[45%]' : ''
                 }`}
@@ -487,8 +498,9 @@ export function DesktopStageSidebar({
                 className="flex items-center justify-between rounded-xl border-[2px] border-[#1A1A1A] bg-white px-2.5 py-1.5"
               >
                 <div className="flex items-center gap-1.5">
-                  <img
+                  <SmartImg
                     src={item.defaultImage}
+                    fallbacks={item.fallbackImages}
                     alt={item.name}
                     referrerPolicy="no-referrer"
                     className="h-6 w-6 rounded-full object-cover"
@@ -526,8 +538,9 @@ export function DesktopStageSidebar({
       <div className="space-y-1.5 border-t-[2px] border-[#1A1A1A]/15 pt-3 text-xs font-semibold text-[#1A1A1A]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img
+            <SmartImg
               src={TILE_CATALOG.lobster.defaultImage}
+              fallbacks={TILE_CATALOG.lobster.fallbackImages}
               alt="Red Lobster Bomb"
               referrerPolicy="no-referrer"
               className="h-6 w-6 rounded-full border-[1.5px] border-[#1A1A1A] object-cover"
@@ -538,8 +551,9 @@ export function DesktopStageSidebar({
         </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img
+            <SmartImg
               src={TILE_CATALOG.duck.defaultImage}
+              fallbacks={TILE_CATALOG.duck.fallbackImages}
               alt="Yellow Duck Blaster"
               referrerPolicy="no-referrer"
               className="h-6 w-6 rounded-full border-[1.5px] border-[#1A1A1A] object-cover"
@@ -564,8 +578,9 @@ export function DesktopStageSidebar({
         </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img
+            <SmartImg
               src={MASCOT_ASSETS.greenStar}
+              fallbacks={MASCOT_FALLBACKS.greenStar}
               alt="Green Star"
               referrerPolicy="no-referrer"
               className="h-6 w-6 rounded-full object-cover"

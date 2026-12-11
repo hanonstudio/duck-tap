@@ -1,7 +1,8 @@
 import { ArrowRight, Crown, RotateCcw, Trophy } from 'lucide-react';
-import { MASCOT_ASSETS } from '../game/catalog';
+import { MASCOT_ASSETS, MASCOT_FALLBACKS } from '../game/catalog';
 import { TOTAL_STAGES } from '../game/engine';
 import type { OutcomeReason } from '../game/types';
+import { SmartImg } from './SmartImg';
 
 interface BoardOutcomeOverlayProps {
   outcome: OutcomeReason;
@@ -49,8 +50,11 @@ export function BoardOutcomeOverlay({
         )}
 
         <div className="mb-3.5 h-32 w-32 overflow-hidden rounded-full bg-white shadow-[0_8px_20px_rgba(26,26,26,0.16)] sm:h-36 sm:w-36">
-          <img
+          <SmartImg
             src={mascotSrc}
+            fallbacks={
+              isWin ? MASCOT_FALLBACKS.winDuck : MASCOT_FALLBACKS.loseDuck
+            }
             alt={isWin ? 'Win Duck with Star Eyes' : 'Sad Lose Duck with X Eyes'}
             referrerPolicy="no-referrer"
             className="h-full w-full scale-[1.12] rounded-full object-cover"

@@ -33,7 +33,9 @@ export interface TileCatalogItem {
   name: string;
   roleDescription: string;
   defaultImage: string;
+  fallbackImages?: readonly string[];
   frozenImage?: string;
+  frozenFallbackImages?: readonly string[];
   accentHex: string;
   ringHex: string;
   softBgHex: string;
